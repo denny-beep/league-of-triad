@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>League of Triad - Fix Imagens</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0a0a0c; color: white; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 20px; }
+        
+        /* PLACAR */
+        .scoreboard {
+            display: flex; gap: 20px; background: #1a1a1c; padding: 10px 30px;
+            border-radius: 50px; border: 2px solid #c89b3c; margin-bottom: 20px;
+        }
+        .score-value { font-size: 2rem; font-weight: 900; }
+        .blue-text { color: #00cfff; } .red-text { color: #ff4655; }
+        
+        #status { font-size: 1rem; color: #f0e6d2; margin-bottom: 10px; height: 20px; }
+
+        .game-layout { display: flex; gap: 20px; align-items: flex-start; }
+
+        /* TABULEIRO */
+        #board { 
+            display: grid; grid-template-columns: repeat(3, 110px); 
+            grid-template-rows: repeat(3, 150px); gap: 10px; 
+            background: #1a1a1c; padding: 10px; border: 2px solid #3c3c41; border-radius: 8px;
+        }
+
+        .hand { display: flex; flex-direction: column; gap: 8px; }
+
+        /* CARTAS COM FIX DE VISIBILIDADE */
+        .card { 
+            width: 110px; height: 150px; border-radius: 5px; position: relative; cursor: pointer; 
+            background-size: cover; background-position: center top; 
+            background-color: #333; /* FUNDO DE SEGURANÇA SE A IMAGEM NÃO CARREGAR */
+            border: 2px solid #fff; box-sizing: border-box; transition: 0.2s;
+            overflow: hidden;
+        }
+        .blue { border-color: #00cfff; }
+        .red { border-color: #ff4655; }
+        .empty { background: #0f0f10; border: 1px dashed #444; }
+        .selected { transform: scale(1.05); border: 4px solid #f1c40f !important; box-shadow: 0 0 15px #f1c40f; z-index: 10; }
+
+        /* NÚMEROS COM MÁXIMA LEITURA */
+        .n { 
+            position: absolute; font-weight: 900; font-size: 24px; color: white; z-index: 2;
+            text-shadow: 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 0 0 5px #000; 
+        }
+        .up { top: 2px; left: 50%; transform: translateX(-50%); }
+        .right { right: 5px; top: 50%; transform: translateY(-50%); }
+        .down { bottom: 2px; left: 50%; transform: translateX(-50%); }
+        .left { left: 5px; top: 50%; transform: translateY(-50%); }
+
+        #reset-btn { margin-top: 20px; padding: 10px 25px; background: #c89b3c; border: none; cursor: pointer; display: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="scoreboard">
+        <span id="score-p1" class="score-value blue-text">5</span>
+        <span class="score-value"> - </span>
+        <span id="score-ia" class="score-value red-text">5</span>
+    </div>
+
+    <div id="status">Sua vez!</div>
+
+    <div class="game-layout">
+        <div class="hand" id="ia-hand"></div>
+        <div id="board"></div>
+        <div class="hand" id="player-hand"></div>
+    </div>
+
+    <button id="reset-btn" onclick="init()">NOVA PARTIDA</button>
+
+    <script>
+        // Use nomes exatos do servidor oficial (Data Dragon)
+        const champions = ["Ahri", "Garen", "Lux", "Jinx", "Yasuo", "Zed", "Darius", "Katarina", "LeeSin", "Teemo", "Morgana", "Ashe"];
+        let board = Array(9).fill(null);
+        let pHand = [], iaHand = [];
+        let selectedIdx = null;
+        let isPlayerTurn = true;
+        let gameOver = false;
+
+        function rand() { return Math.floor(Math.random() * 9) + 1; }
+
+        function createCard(owner) {
+            const name = champions[Math.floor(Math.random() * champions.length)];
+            // Link oficial: Splash art original da Riot
+            const imgUrl = `https://ddragon.leagueoflegends.com{name}_0.jpg`;
+            return { owner, img: imgUrl, stats: [rand(), rand(), rand(), rand()] };
+        }
+
+        function init() {
+            board = Array(9).fill(null);
+            pHand = []; iaHand = [];
+            for(let i=0; i<5; i++) {
+                pHand.push(createCard('blue'));
+                iaHand.push(createCard('red'));
+            }
+            isPlayerTurn = true; gameOver = false;
+            document.getElementById('reset-btn').style.display = 'none';
+            render();
+        }
+
+        function updateScore() {
+            let p1 = pHand.filter(c => c).length + board.filter(c => c && c.owner === 'blue').length;
+            let ia = iaHand.filter(c => c).length + board.filter(c => c && c.owner === 'red').length;
+            document.getElementById('score-p1').innerText = p1;
+            document.getElementById('score-ia').innerText = ia;
+        }
+
+        function render() {
+            const bDiv = document.getElementById('board');
+            bDiv.innerHTML = '';
+            board.forEach((card, i) => {
+                const slot = document.createElement('div');
+                slot.className = `card ${card ? card.owner : 'empty'}`;
+                if(card) {
+                    slot.style.backgroundImage = `url('${card.img}')`;
+                    slot.innerHTML = `<span class="n up">${card.stats[0]}</span><span class="n right">${card.stats[1]}</span><span class="n down">${card.stats[2]}</span><span class="n left">${card.stats[3]}</span>`;
+                }
+                slot.onclick = () => playCard(i);
+                bDiv.appendChild(slot);
+            });
+
+            renderHand('player-hand', pHand, true);
+            renderHand('ia-hand', iaHand, false);
+            updateScore();
+        }
+
+        function renderHand(id, hand, isPlayer) {
+            const div = document.getElementById(id);
+            div.innerHTML = '';
+            hand.forEach((card, i) => {
+                if(!card) return;
+                const cDiv = document.createElement('div');
+                cDiv.className = `card ${card.owner} ${isPlayer && selectedIdx === i ? 'selected' : ''}`;
+                cDiv.style.backgroundImage = `url('${card.img}')`;
+                cDiv.innerHTML = `<span class="n up">${card.stats[0]}</span><span class="n right">${card.stats[1]}</span><span class="n down">${card.stats[2]}</span><span class="n left">${card.stats[3]}</span>`;
+                if(isPlayer && isPlayerTurn && !gameOver) cDiv.onclick = () => { selectedIdx = i; render(); };
+                div.appendChild(cDiv);
+            });
+        }
+
+        function playCard(i) {
+            if (!isPlayerTurn || selectedIdx === null || board[i] || gameOver) return;
+            board[i] = pHand[selectedIdx];
+            checkCapture(i, pHand[selectedIdx]);
+            pHand[selectedIdx] = null;
+            selectedIdx = null; isPlayerTurn = false;
+            render();
+            if (!checkGameOver()) {
+                document.getElementById('status').innerText = "IA jogando...";
+                setTimeout(iaMove, 800);
+            }
+        }
+
+        function iaMove() {
+            let empty = board.map((v, i) => v === null ? i : null).filter(v => v !== null);
+            let available = iaHand.map((v, i) => v !== null ? i : null).filter(v => v !== null);
+            if(empty.length > 0 && available.length > 0) {
+                let slot = empty[Math.floor(Math.random() * empty.length)];
+                let cardIdx = available[Math.floor(Math.random() * available.length)];
+                board[slot] = iaHand[cardIdx];
+                checkCapture(slot, iaHand[cardIdx]);
+                iaHand[cardIdx] = null;
+            }
+            isPlayerTurn = true;
+            document.getElementById('status').innerText = "Sua vez!";
+            render();
+            checkGameOver();
+        }
+
+        function checkCapture(i, card) {
+            const adj = [{p:i-3, m:0, o:2}, {p:i+3, m:2, o:0}, {p:i-1, m:3, o:1, r:true}, {p:i+1, m:1, o:3, r:true}];
+            adj.forEach(a => {
+                if (board[a.p] && board[a.p].owner !== card.owner) {
+                    if (a.r && Math.floor(a.p/3) !== Math.floor(i/3)) return;
+                    if (card.stats[a.m] > board[a.p].stats[a.o]) board[a.p].owner = card.owner;
+                }
+            });
+        }
+
+        function checkGameOver() {
+            if (!board.includes(null)) {
+                gameOver = true;
+                let p1 = parseInt(document.getElementById('score-p1').innerText);
+                let ia = parseInt(document.getElementById('score-ia').innerText);
+                document.getElementById('status').innerText = p1 > ia ? "VITÓRIA!" : (p1 < ia ? "DERROTA!" : "EMPATE!");
+                document.getElementById('reset-btn').style.display = 'block';
+                return true;
+            }
+            return false;
+        }
+
+        init();
+    </script>
+</body>
+</html>
